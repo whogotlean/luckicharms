@@ -1,13 +1,18 @@
 # Lucki Charms 0.1.0-beta.1
 
-Modified by whogotlean on 2026-12-28 with Codex assistance. The source snapshot is based on Suspect Native 3.0.1 by the Suspect project (DKSus17), archive SHA-256 63CB904C88B4228A7574A44E18CB71EC4683898CB1DB27837CB590CD6EB9F28D.
+Modified by [whogotlean](https://github.com/whogotlean) on 2026-12-28. The source snapshot is based on Suspect Native 3.0.1 by the Suspect project (DKSus17), archive SHA-256 63CB904C88B4228A7574A44E18CB71EC4683898CB1DB27837CB590CD6EB9F28D.
 
-## Lineage
+## Development history
 
-- Suspect Native, based on Darner v2026.12.25.01 by TrustNo1 and contributors. Native Windows work derives from Hustler by CoinTosser. The original worldsmith trainer attribution remains in the upstream notices. See CREDITS.md and NOTICE.md for the complete inherited contributor and project lists.
+whogotlean carried the following changes forward from their own earlier builds of Ember and Lucki Charms.
+
 - Ember 14f5bc5e and LarpCity 1304d86 informed the bounded pipeline writer queue increase from 256 to 1,024 entries.
 - Ember 7d5cf334, LarpCity 3e60247 and vodka-rdna 598d6ba3 informed the FSR frame timing and motion scale checks. This adapts only the input checks.
 - Earlier Lucki Charms work on the VDL-FSR base (a67ce90) informed upload preparation. Thanks to VDL-FSR and vodka-rdna contributors.
+
+## Upstream and artwork
+
+- Suspect Native, based on Darner v2026.12.25.01 by TrustNo1 and contributors. Native Windows work derives from Hustler by CoinTosser. The original worldsmith trainer attribution remains in the upstream notices. See CREDITS.md and NOTICE.md for the complete inherited contributor and project lists.
 - The cereal-box image was supplied by the project owner. Original image creator unknown. No endorsement implied.
 
 ## Changes in this fork

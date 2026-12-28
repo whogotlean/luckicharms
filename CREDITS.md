@@ -1,4 +1,14 @@
-# Credits
+# Lucki Charms credits
+
+**[whogotlean](https://github.com/whogotlean)** created Lucki Charms and its predecessor, Ember.
+
+## Upstream projects
+
+Lucki Charms builds on Suspect Native by DKSus17, Darner by TrustNo1 and contributors, and Hustler by CoinTosser. Thanks to LarpCity, VDL-FSR and vodka-rdna for the work described in [CHANGES.md](CHANGES.md). See [NOTICE.md](NOTICE.md) for the full project lineage and licenses.
+
+## Darner contributors
+
+The list below is preserved from the upstream credits distributed with Suspect Native.
 
 Darner is the work of everyone below, who wrote its commits: on the line restarted with a single
 first commit on 2026-12-01, and on the new base main moved to on 2026-12-10. The projects Darner

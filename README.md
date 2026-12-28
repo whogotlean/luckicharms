@@ -2,7 +2,7 @@
 
 A community Windows x64 fork of **Suspect Native 3.0.1**. This beta focuses on reducing texture streaming stalls and keeping headroom for graphics memory. Development hardware was a Ryzen 7 5800X and Radeon RX 7800 XT. Performance varies by scene, driver and hardware.
 
-[Download the Windows beta](https://github.com/whogotlean/luckicharms/releases) · [Changes and attribution](CHANGES.md) · [Upstream credits](CREDITS.md)
+[Download the Windows beta](https://github.com/whogotlean/luckicharms/releases) · [Changes and attribution](CHANGES.md) · [Credits](CREDITS.md)
 
 ## Play
 
