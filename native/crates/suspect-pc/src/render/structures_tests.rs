@@ -168,7 +168,13 @@ fn rays_hit_what_the_engine_described_on_a_card_of_amds() {
 }
 
 fn rays_hit_what_was_described() {
-    let Some(mut s) = Scene::new() else { return };
+    let Some(mut s) = Scene::new() else {
+        assert!(
+            !std::env::var("LUCKI_REQUIRE_DXR_TESTS").is_ok_and(|v| v == "1"),
+            "DXR review requires a working shader compiler and GPU test scene"
+        );
+        return;
+    };
     // Nothing is shown, and then something nobody built: rays hit nothing.
     assert_eq!(s.hits(), [MISS; 8]);
     let unbuilt = s.d.r.rays.take(4096).expect("memory for a structure");

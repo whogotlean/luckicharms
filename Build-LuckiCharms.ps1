@@ -35,7 +35,7 @@ try {
     cargo build --locked --release -p suspect-native
     if ($LASTEXITCODE) { throw 'Launcher build failed' }
     Copy-Item "$env:CARGO_TARGET_DIR\release\suspect-native.exe" "$Output\luckicharms.exe" -Force
-    Copy-Item LICENSE,CREDITS.md,NOTICE.md,THIRD-PARTY-NOTICES.md,README.md,CHANGES.md -Destination $Output -Force
+    Copy-Item Play-Console.ps1,NATIVE-REVIEW.md,LICENSE,CREDITS.md,NOTICE.md,THIRD-PARTY-NOTICES.md,README.md,CHANGES.md -Destination $Output -Force
     Copy-Item "$sdk\microsoft-d3d12-license.txt" $Output -Force
     Get-FileHash "$Output\luckicharms.exe"
 } finally { Pop-Location }

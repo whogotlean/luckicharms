@@ -13,6 +13,10 @@ A community Windows x64 fork of **Suspect Native 3.0.1**. This beta focuses on r
 
 By default, this build uses `%LOCALAPPDATA%\luckicharms`. Existing SUSPECT_NATIVE environment overrides still take precedence. Keep separate backups of your own saves. The public launcher is unsigned. Check the SHA-256 against the release checksums.
 
+## Console comparison runs
+
+From a new build folder, use `.\Play-Console.ps1 -Console series-x -GameDir 'X:\YourGameFolder'` or substitute `series-s`. Add `-Preview` to print the preset without launching. The comparison pins 4K for X or 1080p for S, with full texture detail, stock draw distance and population, hardware RT, a 30 FPS cap and no generated frames. The ordinary launcher remains configurable. See [review notes](NATIVE-REVIEW.md) for limits and tests.
+
 ## Beta limitations
 
 The public build has no active trainer. The optional built-in benchmark is unavailable because its upstream save is excluded. Some inherited labels and internal filenames still say Suspect. Hardware-specific visual issues, interpolation artifacts and frame drops are possible. No minimum frame rate is promised. For a bug report include hardware, driver version, settings and steps to reproduce. Remove private paths from logs and never upload game files or saves.

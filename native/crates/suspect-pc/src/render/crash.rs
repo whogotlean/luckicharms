@@ -131,7 +131,7 @@ impl Sizes {
         // SAFETY: a place inside our memory; the caller's list and buffer.
         unsafe {
             self.at.add(n as usize).cast::<u32>().write_volatile(UNWRITTEN);
-            list.CopyBufferRegion(&self.buffer, u64::from(n) * size_of::<[u32; WORDS]>() as u64, from, offset, [16, 20, 12, 12][kind]);
+            list.CopyBufferRegion(&self.buffer, u64::from(n) * size_of::<[u32; WORDS]>() as u64, from, offset, u64::from(super::recorder::INDIRECT_BYTES[kind]));
         }
         n
     }

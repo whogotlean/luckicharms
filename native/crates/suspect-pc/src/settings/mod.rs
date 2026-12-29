@@ -979,6 +979,23 @@ mod tests {
     }
 
     #[test]
+    fn lucki_comparison_values_are_accepted() {
+        assert_eq!(meant(setting("resolution"), "1920x1080"), Some(size(1920, 1080)));
+        assert_eq!(meant(setting("resolution"), "3840x2160"), Some(size(3840, 2160)));
+        for (key, text) in [
+            ("FRAME_RATE", "30"), ("FRAME_GENERATION", "off"), ("UPSCALER", "off"),
+            ("TEXTURE_DETAIL", "full"), ("RAY_TRACING", "hardware"), ("SHARPENING", "off"),
+            ("ASPECT", "16:9"), ("SUPERSAMPLING", "off"), ("FRAME_WARP", "off"),
+            ("RR", "off"), ("REFLEX", "off"),
+            ("DRAW_DISTANCE", "100%"), ("CROWD_DENSITY", "100%"), ("TRAFFIC_DENSITY", "100%"),
+        ] {
+            let name = format!("SUSPECT_NATIVE_{key}");
+            let field = SETTINGS.iter().find(|s| s.env == Some(name.as_str())).expect(&name);
+            assert!(meant(field, text).is_some(), "{key}={text}");
+        }
+    }
+
+    #[test]
     fn the_last_good_value_counts_and_the_environment_before_it() {
         let mut all = opts("[picture]\nframe_rate = 30\nframe_rate = 40\nframe_rate = 45\nvignette = OFF\nvignette = typo\nheat_haze = off\nheat_haze = default\nwho = 1\nstray\n");
         assert_eq!(opt(&mut all, "frame_rate").value(), Some(40.0));

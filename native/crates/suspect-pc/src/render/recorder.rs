@@ -168,6 +168,9 @@ pub(crate) struct Renderer {
     whys: Mutex<HashMap<String, u64>>,
 }
 
+// The signature and backing range must agree, including at the end of a mapped page.
+pub(super) const INDIRECT_BYTES: [u32; 4] = [16, 20, 12, 12];
+
 /// Makes the numbers since the start ([`Counts`], for all recorders) and those a recorder has counted since it gave its own in ([`Tally`]). A line
 /// of the processor's cache that several threads write costs each of them more than the work that is counted there.
 macro_rules! counts {
@@ -203,6 +206,9 @@ counts! {
     draws,
     dispatches,
     indirect,
+    mesh_direct,
+    mesh_indirect,
+    mesh_unmapped,
     clears,
     /// Those of a depth or stencil through a view that only tests it: nothing is cleared.
     kept,
@@ -213,6 +219,8 @@ counts! {
     /// leaves nothing.
     left_out,
     not_made,
+    null_graphics,
+    null_compute,
     masked,
     /// Tables put together for a draw, their words, and ready ones that needed words of their own.
     tables,
@@ -272,10 +280,10 @@ impl Renderer {
         }));
         Ok(Renderer {
             signatures: [
-                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DRAW, 16)?,
-                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED, 20)?,
-                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH, 12)?,
-                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH, 12)?,
+                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DRAW, INDIRECT_BYTES[0])?,
+                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DRAW_INDEXED, INDIRECT_BYTES[1])?,
+                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH, INDIRECT_BYTES[2])?,
+                signature(D3D12_INDIRECT_ARGUMENT_TYPE_DISPATCH_MESH, INDIRECT_BYTES[3])?,
             ],
             pieces: Blocks::new((views.tables.bytes - WORDS) / PIECE),
             nothing: Mapped::new(device, NOTHING)?,
@@ -420,7 +428,7 @@ impl Renderer {
         format!(
             "recorded: {} draws, {} dispatches ({} of both with arguments of the card's), {} clears ({} of a depth that is only tested: kept), {} copies in {} lists ({} with nothing in them); left out {} ({} of them because the engine has no pipeline for them yet) and {} by \
              their quad mask; {} tables of {} words, {} ready ones ({} copied); {} runs of views copied, {} in place, {} copied before in the frame; {} entries of ready tables written; {} constants copied for a list ({} KiB); pieces: at most {} a frame, {} too \
-             many; {whys:?}",
+             many; mesh commands recorded: {} direct, {} indirect, {} indirect addresses unavailable; null pipeline objects: {} graphics, {} compute; {whys:?}",
             n(&c.draws),
             n(&c.dispatches),
             n(&c.indirect),
@@ -444,6 +452,11 @@ impl Renderer {
             n(&c.beside_bytes) >> 10,
             n(&self.pieces.most),
             n(&self.pieces.over),
+            n(&c.mesh_direct),
+            n(&c.mesh_indirect),
+            n(&c.mesh_unmapped),
+            n(&c.null_graphics),
+            n(&c.null_compute),
         ) + &format!(
             "; {} barriers with {} changes of layouts ({} at the beginning of a list, {} by a copy)",
             n(&c.barriers),
@@ -1091,7 +1104,10 @@ impl Recorder {
             match work {
                 Work::Vertices { count, instances, first } => list.DrawInstanced(count, instances, first, 0),
                 Work::Indices { count, instances, first, base } => list.DrawIndexedInstanced(count, instances, first, base, 0),
-                Work::Groups { count } => list.DispatchMesh(count, 1, 1),
+                Work::Groups { count } => {
+                    list.DispatchMesh(count, 1, 1);
+                    self.tally.mesh_direct += 1;
+                }
                 Work::Indirect { kind, address } => drawn = self.indirect(&list, kind, address),
             }
             slow::is_over(began, || format!("to draw with {} ({work:?})", made.past()));
@@ -1215,6 +1231,9 @@ impl Recorder {
             let program: usize = ctx!(self, at::PROGRAM);
             // (A program whose pipeline the engine has not made yet has another number there.)
             let object = if program == 0 || get::<u64>(program + 0x50) & 0x300_0000_0000_0000 == 0x200_0000_0000_0000 { 0 } else { get::<usize>(program + 0x120) };
+            if object == 0 {
+                self.tally.null_compute += 1;
+            }
             let made = self.program_of(object).and_then(|p| r.programs.ready(p, false));
             let Some(made) = made else {
                 r.counts.left_out.fetch_add(1, Relaxed);
@@ -1296,8 +1315,11 @@ impl Recorder {
     unsafe fn indirect(&mut self, list: &ID3D12GraphicsCommandList7, kind: usize, address: u64) -> bool {
         let r = self.shared();
         let address = r.space.title_address(address);
-        self.reach("arguments of the card's", address, 20);
+        self.reach("arguments of the card's", address, u64::from(INDIRECT_BYTES[kind]));
         let Some((buffer, at)) = r.space.place(address) else {
+            if kind == 3 {
+                self.tally.mesh_unmapped += 1;
+            }
             r.why("arguments of the card's outside the space");
             return false;
         };
@@ -1310,6 +1332,9 @@ impl Recorder {
         // SAFETY: a live buffer, a signature of ours; the caller's list.
         unsafe { list.ExecuteIndirect(&r.signatures[kind], 1, buffer, at, None, 0) };
         self.tally.indirect += 1;
+        if kind == 3 {
+            self.tally.mesh_indirect += 1;
+        }
         true
     }
 
@@ -1523,6 +1548,7 @@ impl Recorder {
             let object = r.engine.graphics_pipeline(self.ctx, bits, self.object);
             self.object = object;
             if object == 0 {
+                self.tally.null_graphics += 1;
                 self.program_of(0)?;
             }
             if ctx!(self, at::PIPELINE_WAIT, u8) == 1 {
@@ -1531,7 +1557,11 @@ impl Recorder {
                     std::thread::yield_now();
                 }
             }
-            let p = self.program_of(get::<usize>(object + 0x38))?;
+            let handle = get::<usize>(object + 0x38);
+            if handle == 0 {
+                self.tally.null_graphics += 1;
+            }
+            let p = self.program_of(handle)?;
             let quad = engine::quad_pixels(ctx!(self, at::QUAD_MASK), p.samples, p.sample_mask);
             if quad == Some(0) {
                 r.counts.masked.fetch_add(1, Relaxed);
@@ -2414,3 +2444,20 @@ fn rectangles(how: Rectangles, work: Work) -> Option<Work> {
 #[cfg(test)]
 #[path = "recorder_tests.rs"]
 mod tests;
+
+#[test]
+fn lucki_indirect_layouts_and_counters() {
+    assert_eq!(INDIRECT_BYTES, [
+        size_of::<D3D12_DRAW_ARGUMENTS>() as u32,
+        size_of::<D3D12_DRAW_INDEXED_ARGUMENTS>() as u32,
+        size_of::<D3D12_DISPATCH_ARGUMENTS>() as u32,
+        size_of::<D3D12_DISPATCH_MESH_ARGUMENTS>() as u32,
+    ]);
+    let totals = Counts::default();
+    let mut batch = Tally { mesh_direct: 2, mesh_indirect: 3, mesh_unmapped: 1, ..Default::default() };
+    totals.take(&mut batch);
+    totals.take(&mut batch);
+    assert_eq!(totals.mesh_direct.load(Relaxed), 2);
+    assert_eq!(totals.mesh_indirect.load(Relaxed), 3);
+    assert_eq!(totals.mesh_unmapped.load(Relaxed), 1);
+}
