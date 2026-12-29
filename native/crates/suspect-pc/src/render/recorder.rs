@@ -1315,12 +1315,15 @@ impl Recorder {
     unsafe fn indirect(&mut self, list: &ID3D12GraphicsCommandList7, kind: usize, address: u64) -> bool {
         let r = self.shared();
         let address = r.space.title_address(address);
-        self.reach("arguments of the card's", address, u64::from(INDIRECT_BYTES[kind]));
-        let Some((buffer, at)) = r.space.place(address) else {
+        // A window can contain the first byte even when mapping the tail failed.
+        // Both crash capture and ExecuteIndirect must see the complete argument.
+        let len = u64::from(INDIRECT_BYTES[kind]);
+        let backed = self.reach("arguments of the card's", address, len);
+        let Some((buffer, at)) = backed.then(|| r.space.place(address)).flatten() else {
             if kind == 3 {
                 self.tally.mesh_unmapped += 1;
             }
-            r.why("arguments of the card's outside the space");
+            r.why("indirect arguments outside backed memory");
             return false;
         };
         if crash::on()
@@ -1339,12 +1342,17 @@ impl Recorder {
     }
 
     /// Sees to it that memory stands behind bytes named by an address alone.
-    fn reach(&self, who: &'static str, address: u64, len: u64) {
-        if address != 0 && !self.r.space.backed(address, len) {
-            if let Err(why) = self.r.space.show(address, len, Wants::Always(who)) {
-                self.r.why_of(&format!("an address without memory: {}", why.split(" at ").next().unwrap_or(&why)), || why.clone());
-            }
+    fn reach(&self, who: &'static str, address: u64, len: u64) -> bool {
+        if address == 0 {
+            return false;
         }
+        if self.r.space.backed(address, len) {
+            return true;
+        }
+        if let Err(why) = self.r.space.show(address, len, Wants::Always(who)) {
+            self.r.why_of(&format!("an address without memory: {}", why.split(" at ").next().unwrap_or(&why)), || why.clone());
+        }
+        self.r.space.backed(address, len)
     }
 
     /// The program of an API object.

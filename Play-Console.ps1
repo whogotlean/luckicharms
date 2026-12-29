@@ -32,7 +32,7 @@ $start = New-Object System.Diagnostics.ProcessStartInfo
 $start.UseShellExecute = $false
 $start.FileName = Join-Path $PSScriptRoot 'luckicharms.exe'
 $start.WorkingDirectory = $PSScriptRoot
-foreach ($name in 'SUSPECT_NATIVE_PC_SCALE','SUSPECT_NATIVE_UPSCALER_SCALE') {
+foreach ($name in 'SUSPECT_NATIVE_PC_SCALE','SUSPECT_NATIVE_UPSCALER_SCALE','SUSPECT_NATIVE_PC_RENDER_SWAP') {
     $start.EnvironmentVariables.Remove($name)
 }
 foreach ($name in $settings.Keys) { $start.EnvironmentVariables[$name] = $settings[$name] }

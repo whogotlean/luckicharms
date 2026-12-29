@@ -1,3 +1,10 @@
+# Lucki Charms 0.1.0-beta.2
+
+- Read the exact D3D12 indirect argument size for each command. Require the full record to be backed before recording GPU work or diagnostic copies.
+- Count direct and indirect mesh calls, missing mesh mappings and null pipeline inputs. Log the active pipeline wait and glass exclusions.
+- Add optional Series S and X comparison launches, with shader path overrides cleared in the child process. Regular launches retain their graphics menu.
+- Keep the existing driver safeguards and loop limits. No frame-rate or visual parity claim.
+
 # Lucki Charms 0.1.0-beta.1
 
 Modified by [whogotlean](https://github.com/whogotlean) on 2026-12-28. The source snapshot is based on Suspect Native 3.0.1 by the Suspect project (DKSus17), archive SHA-256 63CB904C88B4228A7574A44E18CB71EC4683898CB1DB27837CB590CD6EB9F28D.

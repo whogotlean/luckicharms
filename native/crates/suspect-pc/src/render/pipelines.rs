@@ -925,6 +925,10 @@ struct Programs {
 /// card for good; on RX 7000 cards it runs. Car windows may look darker without. (From VODKA, GPL-3.0-or-later: VGLALALA.)
 const GLASS: u64 = 0xcad3_ecfd_cdcf_2a7d;
 
+pub(super) fn omits_glass() -> bool {
+    left_out(GLASS, card::radeon())
+}
+
 /// Whether the renderer's card goes without the pixel program `hash`.
 fn left_out(hash: u64, card: Option<Radeon>) -> bool {
     hash == GLASS && matches!(card, Some(Radeon::Rdna2 | Radeon::Later))

@@ -62,7 +62,7 @@ static HEAP: suspect_gpu::Counting<mimalloc::MiMalloc> = suspect_gpu::Counting(m
 #[derive(Parser)]
 #[command(
     name = "luckicharms",
-    version,
+    version = header::build_name(),
     about = "Make a Windows program from an Xbox Series title and start it"
 )]
 struct Cli {

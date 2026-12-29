@@ -63,6 +63,7 @@ pub(super) fn rays() -> bool {
         }
         if !on {
             tracing::info!("PC renderer: ray tracing is off: nothing is built for rays, and they find nothing");
+            tracing::info!("Native render policy: glass history omitted while ray tracing is off");
             WITHOUT.fetch_or(GLASS, Relaxed);
         }
         on

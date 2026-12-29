@@ -120,6 +120,10 @@ pub unsafe fn install(base: usize, places: &Places) -> Result<(), String> {
     // A draw waits for its pipeline. What is left out may never come again: the engine fills tables its lighting divides by once, while it
     // starts, and draws into atlases when something appears.
     let wait = if std::env::var("SUSPECT_NATIVE_PC_RENDER_WAIT").is_ok_and(|v| v.trim() == "0") { Duration::ZERO } else { WAIT };
+    tracing::info!(
+        "Native render policy: masked variants enabled, pipeline wait {} ms, Radeon glass exclusion {}, custom shader path {}",
+        wait.as_millis(), super::pipelines::omits_glass(), std::env::var_os("SUSPECT_NATIVE_PC_RENDER_SWAP").is_some()
+    );
     let programs = Programs::new(pipelines, Box::new(device::described), wait).noted_in(drawn).with_raw_of(pack.clone());
     super::clock::start(&device);
     {

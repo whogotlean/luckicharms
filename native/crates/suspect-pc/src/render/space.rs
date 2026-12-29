@@ -2453,6 +2453,15 @@ mod tests {
         assert!(show(runs + (20 << 20) - 8, 100).is_err() && show(runs + (30 << 20), 4).is_err());
         assert!(show(runs + (24 << 20) + 64, 4096).expect("shown"));
         let shown_at = runs + (24 << 20) + 64;
+        // Only the first granule is mapped. Test an exact fit and an overrun at the same address.
+        let last = runs + (24 << 20) + GRANULE - 12;
+        let (buffer, offset) = space.place(last).expect("last command");
+        assert!(space.backed(last, 12));
+        assert!(!space.backed(last, 20));
+        let record = [1u8, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];
+        // SAFETY: last is inside the committed second run above, with 12 bytes remaining in the mapping.
+        unsafe { std::ptr::copy_nonoverlapping(record.as_ptr(), last as *mut u8, record.len()) };
+        assert_eq!(gpu.read_buffer(buffer, offset, 12), record);
         assert_eq!(space.known_bytes(shown_at, 4096), Some((space.va(shown_at), 0)));
         assert_eq!(space.known_bytes(shown_at, 4096 + GRANULE), None);
         // A buffer with memory of the card in a piece, before the piece is opened: that comes to its place when the buffer has gone.
