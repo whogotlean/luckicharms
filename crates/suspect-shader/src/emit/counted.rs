@@ -39,6 +39,19 @@ enum Rel {
     Le,
 }
 
+impl Rel {
+    // The counter is on the right in e.g. s_cmp_gt_u32 16, s4.
+    fn reversed(self) -> Self {
+        match self {
+            Self::Eq | Self::Ne => self,
+            Self::Gt => Self::Lt,
+            Self::Ge => Self::Le,
+            Self::Lt => Self::Gt,
+            Self::Le => Self::Ge,
+        }
+    }
+}
+
 fn holds(rel: Rel, signed: bool, a: u32, b: u32) -> bool {
     let order = if signed { (a as i32).cmp(&(b as i32)) } else { a.cmp(&b) };
     match rel {
@@ -58,6 +71,15 @@ fn immediate(op: Operand) -> Option<u32> {
         Operand::Literal(n) => Some(n),
         _ => None,
     }
+}
+
+fn unit_passes(first: u32, target: u32, step: u32) -> Option<u32> {
+    let distance = match step {
+        1 => target.wrapping_sub(first),
+        u32::MAX => first.wrapping_sub(target),
+        _ => return None,
+    };
+    (distance < FOLLOWED).then(|| distance + 1)
 }
 
 /// A 32-bit scalar compare of a register with a constant: the relation,
@@ -84,15 +106,12 @@ fn compare(inst: &Inst) -> Option<(Rel, bool, u32, Value)> {
         _ => return None,
     };
     let Fields::Sop { src, imm, .. } = &inst.fields else { return None };
-    let k = match (immediate_form, src.as_slice(), imm) {
+    let (rel, k) = match (immediate_form, src.as_slice(), imm) {
         (true, [Operand::Scalar { dwords: 1, .. }], Some(k)) => {
-            if signed {
-                *k as i16 as i32 as u32
-            } else {
-                u32::from(*k)
-            }
+            (rel, if signed { *k as i16 as i32 as u32 } else { u32::from(*k) })
         }
-        (false, [Operand::Scalar { dwords: 1, .. }, k], _) => immediate(*k)?,
+        (false, [Operand::Scalar { dwords: 1, .. }, k], _) => (rel, immediate(*k)?),
+        (false, [k, Operand::Scalar { dwords: 1, .. }], _) => (rel.reversed(), immediate(*k)?),
         _ => return None,
     };
     let [(Reg::S(_), v)] = inst.reads.as_slice() else { return None };
@@ -223,6 +242,11 @@ impl<'a> Counted<'a> {
             }
         }
         let mut c = start?;
+        // A unit counter that exits at equality visits each u32 exactly once before
+        // repeating. Count from the first latch test, including the exit pass.
+        if matches!((rel, stays), (Rel::Ne, true) | (Rel::Eq, false)) && matches!(step, 1 | u32::MAX) {
+            return unit_passes(c.wrapping_add(ahead), k, step);
+        }
         for n in 1..=FOLLOWED {
             if holds(rel, signed, c.wrapping_add(ahead), k) != stays {
                 return Some(n);
@@ -230,5 +254,35 @@ impl<'a> Counted<'a> {
             c = c.wrapping_add(step);
         }
         None
+    }
+}
+
+#[cfg(test)]
+mod lucki_tests {
+    use super::*;
+
+    #[test]
+    fn reversed_operands_preserve_signed_and_unsigned_predicates() {
+        let inputs = [0, 1, i32::MAX as u32, i32::MIN as u32, u32::MAX];
+        for rel in [Rel::Eq, Rel::Ne, Rel::Gt, Rel::Ge, Rel::Lt, Rel::Le] {
+            for signed in [false, true] {
+                for a in inputs {
+                    for b in inputs {
+                        assert_eq!(holds(rel, signed, a, b), holds(rel.reversed(), signed, b, a));
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn equality_passes_include_the_exit_and_keep_the_proof_limit() {
+        assert_eq!(unit_passes(1, 1024, 1), Some(1024));
+        assert_eq!(unit_passes(7, 7, 1), Some(1));
+        assert_eq!(unit_passes(u32::MAX, 1, 1), Some(3));
+        assert_eq!(unit_passes(0, u32::MAX, u32::MAX), Some(2));
+        assert_eq!(unit_passes(0, FOLLOWED - 1, 1), Some(FOLLOWED));
+        assert_eq!(unit_passes(0, FOLLOWED, 1), None);
+        assert_eq!(unit_passes(0, 5, 2), None);
     }
 }
