@@ -11,6 +11,12 @@ A community Windows x64 fork of **Suspect Native 3.0.1**. This beta focuses on r
 3. Allow the initial preparation to finish. The launcher creates the Windows program locally in the adjacent `native` folder. Keep those generated files private. First visits to new scenes may still cause shader compilation pauses.
 4. Open **F1** for settings. Frame generation remains optional. If needed, use `.\luckicharms.exe get-fsr` to request the upstream AMD runtime download.
 
+### Source changes after beta.2 (unverified)
+
+A fresh profile starts with Series X at 3840x2160. Selecting Series S at first launch requests 1920x1080. Both request 30 FPS, hardware ray tracing, full textures and the game's own scaling. These are output targets. The 4K default can be demanding. Use F1 to adjust your settings, including frame generation. Existing settings.ini files are left in place. Switching consoles later keeps saved picture choices.
+
+For a controlled comparison, Play-Console.ps1 selects Series X by default or takes -Console series-s. Its overrides apply to that launch, including disabling frame generation. See [native review](NATIVE-REVIEW.md) for limitations.
+
 By default, this build uses `%LOCALAPPDATA%\luckicharms`. Existing SUSPECT_NATIVE environment overrides still take precedence. Keep separate backups of your own saves. The public launcher is unsigned. Check the SHA-256 against the release checksums.
 
 ## Console comparison runs

@@ -1,5 +1,24 @@
 # Lucki Charms native review
 
+## Source changes after beta.2
+
+Static review only. No build, tests or captures for these changes. The earlier line references below describe the historical baseline. No new gate verdict is claimed.
+
+| Gate | Change and remaining evidence |
+| --- | --- |
+| G1a | render/start.rs and pipelines.rs now allow a pending draw to wait up to the existing 30 s driver limit, deducting running job age. The queue can still time out and failed jobs can omit draws. Cold stalls could get longer. The AMD glass and RT-off exclusions remain. Check omissions by reason and validate the affected GPUs before removing safeguards. |
+| G2 | render/rays.rs binding returns readiness and the side address together. The RT log counts early and unknown bindings after the first world-sized frame. Later builds and unbuilt retirements count allocations, so do not subtract them from binding counts. The world marker is a heuristic. Missing structures still use the empty fallback. Compare geometry in matched scenes and trace any early bindings to actual consumers. |
+| G4 | emit/counted.rs now proves additional literal-first comparisons and counts unit steps to equality directly, including wrapping. The original proof limit and safety caps for unproven loops remain. Direct mesh still has one known count at the hook. Confirm the calling convention before passing additional dimensions. |
+| G6 | Native first-run settings and F1 now select fixed output defaults without monitor or VRAM heuristics. Use separate clean profiles for S and X. Verify console, actual output, ray tracing, scaling, frame generation and cap in both startup logs. Collect kit3 and PresentMon for each with matching build hash and route. |
+
+### Performance evidence from the previous build
+
+Between 16:05:21.058 and 16:08:07.705 UTC on Dec 29, the recorded counters advanced by 46,741,167 indirect calls and 98,347,247 table updates. The 78 additional omissions were classified as engine null pipelines. No additional compiler wait omissions appeared in that interval. This sample gives no evidence of an FPS gain from a longer wait.
+
+The new code resolves short indirect arguments with one first-page lookup, retains boundary checks, and packs descriptor cells into 24 bytes. It reuses known pipeline handles and reads progress from counters. Profile labels now separate FSR and DLSS lists from other auxiliary GPU lists. These include related copies. One prior slow sample spent 30.69 ms on graphics in 33.69 ms, with 1.723 ms in the combined auxiliary bucket. That bucket cannot be assigned entirely to scaling. Compare frame times above 33.33 ms, hitches, missing work and visual output before adopting changes.
+
+## Historical baseline
+
 Review baseline 1178e08, Windows native. This is engineering evidence for re-testing. Only actiVIty can award a pass. New presets, counters, argument range changes and test requirements belong to this branch, not beta.1.
 
 ## Which path ships?
