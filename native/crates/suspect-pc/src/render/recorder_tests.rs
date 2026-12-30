@@ -647,6 +647,21 @@ fn tables_that_change_places_show_what_they_hold_now() {
     d.write(HIGH + 0x500, &[0, 0, 0, 210, 211]);
     d.write(HIGH + 0x1000, &[200, 201]);
     d.write(HIGH + 0x1100, &[220, 221, 222]);
+    // The swap makes the shader address entries 0..=7 of the ready run at 20.
+    // persistent() sets only 20..=22. Give the rest real backing too, so a
+    // fresh list and a continued one never compare uninitialized heap bytes.
+    for slot in [23, 26] {
+        assert!(d.r.views.buffer(slot, &BufferView {
+            unordered: false, form: Form::Raw, address: HIGH + 0x100, count: 16, shift: 0, stride: 1,
+        }));
+    }
+    for slot in [24, 25] {
+        d.r.views.describe(slot, &Says::Constant { address: HIGH + 0x2000, size: 256 });
+    }
+    d.write(HIGH + 0x2000, &[1, 2, 3, 4, 5, 6, 7, 8]);
+    assert!(d.r.views.buffer(27, &BufferView {
+        unordered: false, form: Form::Typed { format: 2, texel: 16 }, address: HIGH + 0x400, count: 2, shift: 0, stride: 0,
+    }));
     let a = d.layout(8, &[(3, 1), (4, 3), (5, 2), (6, 7)], &[], &[(1, 0), (2, 4), (9, 5), (11, 6)]);
     let b = d.layout(3, &[(3, 0), (3, 1), (3, 2)], &[], &[]);
     let program = d.m.take(0x130);
@@ -683,6 +698,7 @@ fn tables_that_change_places_show_what_they_hold_now() {
     // SAFETY: as above; a fresh list resolves the swapped mapping without any cached run.
     unsafe { d.rec.dispatch([1, 1, 1], None) };
     let fresh_list = d.results(18);
+    assert_eq!(fresh_list[11], 10.5f32.to_bits(), "entry 7 of the swapped ready run");
     assert_eq!(same_list, fresh_list, "a list goes on with what a new one would show");
     d.rec.segment();
     d.r.frame();
