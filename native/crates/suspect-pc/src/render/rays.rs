@@ -259,12 +259,22 @@ pub(super) struct Built {
     pub(super) small: bool,
 }
 
+/// A single view of the allocation and its optional per-instance table.
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Binding {
+    Unknown,
+    Pending,
+    Ready(Option<u64>),
+}
+
 /// Memory of one structure.
 #[derive(Clone, Copy, Debug, Default)]
 struct Taken {
     len: u64,
     /// It lies in the stretch the engine deals out by itself.
     dealt: bool,
+    // This belongs to the allocation, never to its recycled address.
+    early_world: bool,
     built: Option<Built>,
     /// What is kept beside it, in the pool: where, and how much.
     beside: Option<(u64, u64)>,
@@ -306,6 +316,10 @@ pub(crate) struct Counts {
     refused: AtomicU64,
     /// Programs that were given one that has memory, but was never built: they get the one with nothing in it.
     pub(super) early: AtomicU64,
+    world_early: AtomicU64,
+    world_unknown: AtomicU64,
+    world_later_built: AtomicU64,
+    world_retired_unbuilt: AtomicU64,
 }
 
 /// See the module.
@@ -655,6 +669,9 @@ impl Rays {
     }
 
     fn leaves(&self, at: u64, t: &Taken, now: u64) {
+        if t.early_world {
+            self.counts.world_retired_unbuilt.fetch_add(1, Relaxed);
+        }
         self.counts.given_back.fetch_add(1, Relaxed);
         // The list of places keeps it until its memory goes ([`Rays::frame`]): the card reads that list when it builds, and may be two frames behind.
         // The engine gives a structure back a frame or two after its last use. (Until 12-24 it was struck out at once, and what it belonged to was
@@ -685,6 +702,37 @@ impl Rays {
         self.taken().get(&(address - self.structures.va)).map(|t| (t.len, t.built))
     }
 
+    /// Use one snapshot for the structure and the side table. A compaction or
+    /// allocation reuse between two lookups could otherwise mix generations.
+    pub(super) fn binding(&self, address: u64) -> Binding {
+        if self.holds(address) {
+            let mut taken = self.taken();
+            if let Some(t) = taken.get_mut(&(address - self.structures.va)) {
+                if t.built.is_some() {
+                    return Binding::Ready(t.beside.map(|(place, _)| place));
+                }
+                if self.on {
+                    self.counts.early.fetch_add(1, Relaxed);
+                    if super::frames::world_drawn() {
+                        self.counts.world_early.fetch_add(1, Relaxed);
+                        t.early_world = true;
+                    }
+                }
+                return Binding::Pending;
+            }
+        }
+        if self.on && super::frames::world_drawn() {
+            self.counts.world_unknown.fetch_add(1, Relaxed);
+        }
+        Binding::Unknown
+    }
+
+    fn note_first_build(&self, t: &mut Taken) {
+        if std::mem::take(&mut t.early_world) {
+            self.counts.world_later_built.fetch_add(1, Relaxed);
+        }
+    }
+
     /// A structure is built at an address from here on. `beside`: the bytes that are kept beside it, `varies`: next time it may be some more.
     /// Where they go (the same place as before if it serves), or [`NOWHERE`].
     pub(super) fn built(&self, address: u64, built: Built, beside: u64, varies: bool) -> u32 {
@@ -702,6 +750,7 @@ impl Rays {
             let bytes = if varies { beside + beside / 4 } else { beside };
             t.beside = self.pool.take(bytes).ok().map(|place| (place, bytes));
         }
+        self.note_first_build(t);
         t.built = Some(built);
         let place = t.beside.map(|(place, _)| place as u32);
         self.places.put((at / ALIGN) as u32, place.unwrap_or(UNKEPT));
@@ -724,12 +773,16 @@ impl Rays {
             if let Some((place, bytes)) = t.beside.take() {
                 self.pool.leave(place, bytes, self.frame.load(Relaxed));
             }
+            if source.built.is_some() {
+                self.note_first_build(t);
+            }
             (t.built, t.beside) = (source.built.map(|b| Built { small: true, ..b }), source.beside);
         }
         self.places.put((to / ALIGN) as u32, source.beside.map_or(UNKEPT, |(place, _)| place as u32));
     }
 
     /// For a structure of instances: where in the pool it is said where each one's triangles are.
+    #[cfg(test)]
     pub(super) fn beside(&self, address: u64) -> Option<u64> {
         self.taken().get(&address.wrapping_sub(self.structures.va))?.beside.map(|(place, _)| place)
     }
@@ -790,7 +843,7 @@ impl Rays {
         format!(
             "structures: {} built ({} of the game's files, {} in place of an update), {} brought up to date, {} of instances ({} instances), {} made smaller; {} buffers unpacked, \
              {} triangles kept; {alive} there ({built} built), {} MiB in pieces of the engine's {} MiB, {} MiB in all with {} MiB of memory, triangles beside them {} of {} MiB; \
-             {} sizes asked, {} taken, {} given back, {} without memory; {} times one was named before it was built",
+             {} sizes asked, {} taken, {} given back, {} without memory; {} times one was named before it was built; RT bindings since first world frame: {} early, {} unknown; early allocations: {} later built, {} retired unbuilt",
             n(&c.built),
             n(&c.of_files),
             n(&c.anew),
@@ -810,7 +863,11 @@ impl Rays {
             n(&c.taken),
             n(&c.given_back),
             n(&c.refused),
-            n(&c.early)
+            n(&c.early),
+            n(&c.world_early),
+            n(&c.world_unknown),
+            n(&c.world_later_built),
+            n(&c.world_retired_unbuilt)
         )
     }
 }

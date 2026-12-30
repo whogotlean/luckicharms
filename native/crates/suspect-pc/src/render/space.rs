@@ -596,6 +596,37 @@ impl Space {
         Some((&self.window_at(address)?.resource, address % STEP))
     }
 
+    /// Resolve a complete indirect argument without a second lookup of its first page.
+    /// Never cache across calls. Both the backing and the resource may change on reuse.
+    #[inline]
+    pub(super) fn indirect_record(&self, address: u64, len: u64) -> Option<(&ID3D12Resource, u64)> {
+        if len == 0 || len > GRANULE || !Self::holds(address, len) {
+            return None;
+        }
+        let part = self.part(address / STEP)?;
+        let index = ((address % STEP) / GRANULE) as usize;
+        let block = part.shown_at[index].load(Acquire) & BLOCK;
+        if block != 0 {
+            let shown = self.shown[usize::from(block) - 1].get()?;
+            if address + len > shown.to {
+                return None;
+            }
+            return Some((&shown.resource, address.checked_sub(shown.from)?));
+        }
+        if part.granules[index].load(Acquire) == 0 {
+            return None;
+        }
+        if address % GRANULE + len > GRANULE {
+            // At most one more page. The next window also has to be visible
+            // through this one's second half if the record crosses STEP.
+            let next = address / GRANULE + 1;
+            if self.granule(next) == 0 || (index + 1 == PER as usize && !self.also_before(next)) {
+                return None;
+            }
+        }
+        Some((&part.window.get()?.resource, address % STEP))
+    }
+
     /// How many bytes from an address on lie in the buffer [`Self::place`] says.
     pub(crate) fn room(&self, address: u64) -> u64 {
         self.shown(address).map_or(2 * STEP - address % STEP, |s| s.to - address)
@@ -2214,6 +2245,12 @@ mod tests {
                 gpu.read_buffer(window, place, len)
             };
             assert!(seen(address, len) == bytes, "all of it from the window it begins in");
+            for start in [BORDER - 8, BORDER, BORDER + GRANULE - 4] {
+                for size in [12, 16, 20] {
+                    let (resource, offset) = space.indirect_record(start, size).expect("mapped arguments");
+                    assert_eq!(gpu.read_buffer(resource, offset, size), of(start, size));
+                }
+            }
             for at in [BORDER - 100, BORDER, BORDER + 70_004, address + len - 5000] {
                 assert!(seen(at, 5000) == of(at, 5000), "{at:#x}");
                 assert!(space.backed(at, 5000) && space.in_arena(at) && space.pointer(at) == Some((cpu + (at - address) as usize) as *mut u8));
@@ -2455,7 +2492,10 @@ mod tests {
         let shown_at = runs + (24 << 20) + 64;
         // Only the first granule is mapped. Test an exact fit and an overrun at the same address.
         let last = runs + (24 << 20) + GRANULE - 12;
-        let (buffer, offset) = space.place(last).expect("last command");
+        let (buffer, offset) = space.indirect_record(last, 12).expect("last command");
+        assert!(space.indirect_record(last, 20).is_none());
+        assert!(space.indirect_record(0, 12).is_none());
+        assert!(space.indirect_record(u64::MAX - 7, 12).is_none());
         assert!(space.backed(last, 12));
         assert!(!space.backed(last, 20));
         let record = [1u8, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0];

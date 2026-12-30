@@ -498,11 +498,14 @@ struct Cell {
     short: u32,
     /// The card's address of its bytes (0: no bytes).
     va: u64,
-    /// Whether `slot`, `short` and `va` are found out.
-    known: bool,
 }
 
-const EMPTY: Cell = Cell { record: 0, slot: NULL, short: 0, va: 0, known: true };
+// Heap slots are below one million. NONE means resolved but requires a
+// transient view. UNRESOLVED means the record still needs decoding.
+const UNRESOLVED: u32 = NONE - 1;
+const _: () = assert!(size_of::<Cell>() == 24);
+
+const EMPTY: Cell = Cell { record: 0, slot: NULL, short: 0, va: 0 };
 
 /// Which table words a cached entry of a table holds: the plan and stage whose special entries it was built for, the
 /// title's slot and whether raw views carry their shift. (Of a table without such entries plan, stage and slot are 0.)
@@ -912,13 +915,24 @@ impl Recorder {
     /// # Safety
     /// See [`Self::begin`].
     pub(crate) unsafe fn aside(&mut self, textures: &[Arc<Tex>], f: impl FnOnce(&ID3D12GraphicsCommandList7)) -> bool {
+        // SAFETY: same contract as aside_named.
+        unsafe { self.aside_named(textures, (clock::ASIDE, "lists of our own"), f) }
+    }
+
+    /// The same list boundaries and timestamps as aside, with a distinct profile bucket.
+    ///
+    /// # Safety
+    /// See [`Self::begin`].
+    pub(super) unsafe fn aside_named(
+        &mut self, textures: &[Arc<Tex>], label: (u64, &'static str), f: impl FnOnce(&ID3D12GraphicsCommandList7),
+    ) -> bool {
         self.end();
         // SAFETY: the caller's.
         if !unsafe { self.begin() } {
             return false;
         }
         textures.iter().for_each(|t| self.tracker.visit(t, Range::whole(t)));
-        self.mark(clock::ASIDE, || "lists of our own".into());
+        self.mark(label.0, || label.1.to_owned());
         let list = self.list();
         self.tracker.emit(&list);
         f(&list);
@@ -1241,9 +1255,16 @@ impl Recorder {
                 return;
             };
             let list = self.list();
-            if clock::running().is_some() || crash::on() {
-                let names = self.program.as_ref().map(|(_, p)| p.names()).unwrap_or_default();
-                self.mark(object as u64, || names.clone());
+            if let Some(open) = &mut self.open {
+                // Clock::mark asks for text only on the first occurrence of each key.
+                let program = &self.program;
+                let names = || program.as_ref().map(|(_, p)| p.names()).unwrap_or_default();
+                if crash::on() {
+                    crash::mark(open, names());
+                }
+                if let Some(clock) = clock::running() {
+                    clock.mark(open, object as u64, names);
+                }
             }
             if !self.arguments(&list, pipe, made, 0) {
                 r.counts.left_out.fetch_add(1, Relaxed);
@@ -1318,8 +1339,11 @@ impl Recorder {
         // A window can contain the first byte even when mapping the tail failed.
         // Both crash capture and ExecuteIndirect must see the complete argument.
         let len = u64::from(INDIRECT_BYTES[kind]);
-        let backed = self.reach("arguments of the card's", address, len);
-        let Some((buffer, at)) = backed.then(|| r.space.place(address)).flatten() else {
+        let record = r.space.indirect_record(address, len).or_else(|| {
+            self.reach("arguments of the card's", address, len);
+            r.space.indirect_record(address, len)
+        });
+        let Some((buffer, at)) = record else {
             if kind == 3 {
                 self.tally.mesh_unmapped += 1;
             }
@@ -1342,17 +1366,13 @@ impl Recorder {
     }
 
     /// Sees to it that memory stands behind bytes named by an address alone.
-    fn reach(&self, who: &'static str, address: u64, len: u64) -> bool {
-        if address == 0 {
-            return false;
-        }
-        if self.r.space.backed(address, len) {
-            return true;
+    fn reach(&self, who: &'static str, address: u64, len: u64) {
+        if address == 0 || self.r.space.backed(address, len) {
+            return;
         }
         if let Err(why) = self.r.space.show(address, len, Wants::Always(who)) {
             self.r.why_of(&format!("an address without memory: {}", why.split(" at ").next().unwrap_or(&why)), || why.clone());
         }
-        self.r.space.backed(address, len)
     }
 
     /// The program of an API object.
@@ -1856,7 +1876,7 @@ impl Recorder {
                 for line in lines.by_ref().take(count) {
                     let record = r.engine.record(self.ctx, pipe, kind, line);
                     if let Some(c) = t.cells.get_mut(line.entry as usize) {
-                        *c = Cell { record, known: false, ..EMPTY };
+                        *c = Cell { record, slot: UNRESOLVED, ..EMPTY };
                     }
                 }
             }
@@ -1883,10 +1903,10 @@ impl Recorder {
             // SAFETY: a variable of the engine's.
             let record = unsafe { get::<u64>(self.r.engine.views) } + 32 * u64::from(place);
             let slot = self.r.views.of(place);
-            return Cell { record, slot, short: 0, va: self.r.views.va(slot), known: true };
+            return Cell { record, slot, short: 0, va: self.r.views.va(slot) };
         }
         let Some(&c) = t.cells.get(entry as usize) else { return EMPTY };
-        if c.known {
+        if c.slot != UNRESOLVED {
             return c;
         }
         // SAFETY: the caller's: a record the engine wrote.
@@ -1902,7 +1922,7 @@ impl Recorder {
         let r = self.shared();
         if let Some(place) = self.persistent(record) {
             let slot = r.views.of(place);
-            return Cell { record, slot, short: 0, va: r.views.va(slot), known: true };
+            return Cell { record, slot, short: 0, va: r.views.va(slot) };
         }
         // Made for this draw. Constants stand whole in their record.
         // SAFETY: the caller's: 32 bytes the engine wrote.
@@ -1938,13 +1958,13 @@ impl Recorder {
                 if short == 0 && constants.is_some() {
                     // SAFETY: bytes the card would read.
                     if let Some((va, short)) = unsafe { self.copy_constants(address, len as u32) } {
-                        return Cell { record, slot: NONE, short: short_word(short), va, known: true };
+                        return Cell { record, slot: NONE, short: short_word(short), va };
                     }
                     r.why_of("constants of a draw the programs cannot name", || format!("{len} bytes at {address:#x}"));
                 }
-                Cell { record, slot: NONE, short, va, known: true }
+                Cell { record, slot: NONE, short, va }
             }
-            None => Cell { record, slot: NONE, short: 0, va: 0, known: true },
+            None => Cell { record, slot: NONE, short: 0, va: 0 },
         }
     }
 
@@ -2259,10 +2279,10 @@ impl Recorder {
                 self.set(list, n, v.param, Kind::Shader, if va == 0 { nothing } else { va & !15 });
             }
             for v in &stage.structures {
-                let at = roots.table_at(v.slot).map_or(0, |i| self.structure_of(n, i, v.entry));
+                let (at, beside) = roots.table_at(v.slot).map_or((0, None), |i| self.structure_of(n, i, v.entry));
                 self.set(list, n, v.param, Kind::Shader, at);
                 if let Some(param) = v.places {
-                    let places = r.rays.beside(at).map_or(nothing, |place| r.rays.pool() + place);
+                    let places = beside.map_or(nothing, |place| r.rays.pool() + place);
                     self.set(list, n, param, Kind::Unordered, places);
                 }
             }

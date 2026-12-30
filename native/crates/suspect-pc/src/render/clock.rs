@@ -26,6 +26,8 @@ pub(crate) const COPIES: u64 = 2;
 pub(crate) const CLEARS: u64 = 3;
 pub(crate) const ASIDE: u64 = 4;
 pub(crate) const STRUCTURES: u64 = 5;
+pub(crate) const FSR_LIST: u64 = 6;
+pub(crate) const DLSS_LIST: u64 = 7;
 
 pub(crate) struct Clock {
     heap: ID3D12QueryHeap,

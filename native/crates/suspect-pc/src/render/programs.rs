@@ -192,7 +192,7 @@ impl Programs {
             }
             if raw.failed().is_none() {
                 // (Its state may have gone while nobody wanted it.)
-                let _ = self.pipelines.get(&raw_form(&p.of), false);
+                self.pipelines.request_known(raw);
             }
         }
         let with_mask = || {
@@ -209,7 +209,7 @@ impl Programs {
             return None;
         }
         // (It may only have been asked for ahead of its time, or its state went because nobody wanted it for long: now it is wanted.)
-        let _ = self.pipelines.get(&p.of, quad);
+        self.pipelines.request_known(made);
         if let Some(of) = made.stuck() {
             self.counts.late.fetch_add(1, Relaxed);
             self.say(&format!("{of}: the driver has been compiling it for more than half a minute; what it draws is left out until it is there"));
@@ -217,13 +217,17 @@ impl Programs {
         }
         let began = Instant::now();
         self.counts.standing.fetch_add(1, Relaxed);
-        let there = !self.wait.is_zero() && made.wait(self.wait).is_some();
+        let there = !self.wait.is_zero() && made.wait(made.wait_budget(self.wait)).is_some();
         self.counts.standing.fetch_sub(1, Relaxed);
         self.counts.waited_us.fetch_add(began.elapsed().as_micros() as u64, Relaxed);
         slow::spent(On::Programs, began.elapsed());
         if !there {
             // (Whoever asks only once would else never hear why.)
-            made.failed().inspect(|why| self.say(why));
+            if let Some(why) = made.failed() {
+                self.say(why);
+            } else if !self.wait.is_zero() {
+                self.say(&format!("pipeline not ready within the driver safety budget: {} (quad={quad})", p.names()));
+            }
             self.counts.late.fetch_add(1, Relaxed);
         }
         there.then_some(made)
@@ -238,14 +242,14 @@ impl Programs {
     }
 
     pub(crate) fn waiting(&self) -> u64 {
-        self.pipelines.stats().waiting
+        self.pipelines.progress().0
     }
 
     /// How draws wait, for the player ([`crate::panels::building`]).
     pub(super) fn waits(&self) -> crate::panels::building::Counts {
-        let s = self.pipelines.stats();
+        let (_, made, loaded) = self.pipelines.progress();
         let [standing, waited] = [&self.counts.standing, &self.counts.waited_us].map(|n| n.load(Relaxed));
-        crate::panels::building::Counts { standing, waited, compiled: s.made.saturating_sub(s.from_disk), loaded: s.from_disk }
+        crate::panels::building::Counts { standing, waited, compiled: made.saturating_sub(loaded), loaded }
     }
 
     /// Draws left out until their pipeline was there, and pipelines made.
@@ -254,7 +258,7 @@ impl Programs {
     }
 
     pub(super) fn made(&self) -> u64 {
-        self.pipelines.stats().made
+        self.pipelines.progress().1
     }
 
     pub(crate) fn line(&self) -> String {

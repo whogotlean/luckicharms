@@ -597,6 +597,11 @@ unsafe fn evaluate(r: &mut Recorder, name: usize, desc: *const u8) -> Result<(),
         inverted: asked.flags & DEPTH_INVERTED != 0,
         vectors_jittered: asked.flags & VECTORS_JITTERED != 0,
     };
+    let label = if asked.fsr.is_some() {
+        (super::clock::FSR_LIST, "FSR list incl. auxiliary copies")
+    } else {
+        (super::clock::DLSS_LIST, "DLSS/RR list incl. auxiliary copies")
+    };
     let record = |list: &ID3D12GraphicsCommandList7| {
         turn(list, &out.resource, Is::Home, Is::Written);
         if let Some(context) = &mut asked.fsr {
@@ -743,7 +748,7 @@ unsafe fn evaluate(r: &mut Recorder, name: usize, desc: *const u8) -> Result<(),
         neural = super::neural::copied(list, &depth, &vectors, said, inputs.as_ref().map(|i| &i.copies));
     };
     // SAFETY: the caller's.
-    unsafe { r.aside(&used, record) };
+    unsafe { r.aside_named(&used, label, record) };
     if let Some(inputs) = inputs {
         super::generate::recorded(r.last(), inputs);
     }

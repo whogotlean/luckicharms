@@ -63,10 +63,13 @@ fn what_is_kept_beside_a_structure_follows_it() {
     let first = r.built(a, is, 5000, false);
     assert!(first != 0 && first != NOWHERE);
     assert_eq!((place(a), r.beside(a)), (first, Some(first.into())));
+    assert_eq!(r.binding(a), super::Binding::Ready(Some(first.into())));
     assert_eq!(r.built(a, is, 4900, false), first, "the same place as long as it serves");
     let more = r.built(a, is, 6000, false);
     assert_ne!(more, first);
     r.made_small(a, b);
+    assert_eq!(r.binding(b), super::Binding::Ready(Some(more.into())));
+    assert_eq!(r.binding(a), super::Binding::Ready(None));
     assert_eq!((place(b), r.beside(b), r.beside(a), r.at(b)), (more, Some(more.into()), None, Some((4096, Some(Built { small: true, ..is })))));
     // Built, with nothing kept: the list says so, for those who only ask whether there is a structure. Given back, it says there is none.
     assert_eq!((r.built(b, is, 0, false), place(b)), (NOWHERE, UNKEPT));

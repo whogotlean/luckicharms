@@ -40,8 +40,8 @@ const TABLES: u64 = 64 << 20;
 const PIPELINE_THREADS: usize = 8;
 /// Threads that lay out textures which came whole with their resource.
 const LOAD_THREADS: usize = 2;
-/// How long a draw waits for its pipeline before it is left out.
-const WAIT: Duration = Duration::from_secs(5);
+/// Wait for a slow compile up to the existing driver-stall threshold.
+const WAIT: Duration = super::pipelines::STUCK;
 /// A turn of the pipelines ([`Pipelines::turn`]).
 const TURN: Duration = Duration::from_secs(1);
 

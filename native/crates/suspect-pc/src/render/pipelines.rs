@@ -123,7 +123,7 @@ const AHEAD: u8 = 1;
 const NOW: u8 = 2;
 const BEGUN: u8 = 3;
 /// What the driver is at for longer than this no draw waits for any more: every frame would, for as long as draws wait.
-const STUCK: Duration = Duration::from_secs(30);
+pub(super) const STUCK: Duration = Duration::from_secs(30);
 /// What the driver refuses after more than this is not tried again. (It takes a few seconds at most; one that took minutes took all of the PC's memory.)
 const TOO_LONG: Duration = Duration::from_secs(60);
 
@@ -265,6 +265,15 @@ impl Made {
             self.since.store(clock(), Ordering::Release);
         }
         begins
+    }
+
+    /// A second draw must not restart the full timeout on the same driver job.
+    pub(super) fn wait_budget(&self, requested: Duration) -> Duration {
+        let since = self.since.load(Ordering::Acquire);
+        if since == 0 {
+            return requested;
+        }
+        requested.min(STUCK.saturating_sub(Duration::from_millis(clock().saturating_sub(since))))
     }
 
     /// The driver has been at it for so long that it may never be done with it. Then what it is.
@@ -506,6 +515,21 @@ impl Pipelines {
         self.shared.ask(of, quad, AHEAD)
     }
 
+    // Progress readers don't need to lock the signature table and enumerate its plans.
+    pub(super) fn progress(&self) -> (u64, u64, u64) {
+        let s = &self.shared;
+        let made = s.made.load(Ordering::Acquire);
+        let failed = s.failed.load(Ordering::Acquire);
+        let waiting = s.asked.load(Ordering::Acquire).saturating_sub(made + failed);
+        (waiting, made, s.from_disk.load(Ordering::Acquire))
+    }
+
+    // Program owns the canonical Arc returned by ask. Eviction takes the state, not
+    // the Arc. Requeue that same entry without serializing another key or taking all.
+    pub(super) fn request_known(&self, made: &Arc<Made>) {
+        self.shared.enqueue(made, NOW);
+    }
+
     pub fn stats(&self) -> Stats {
         let s = &*self.shared;
         let [made, failed, asked, micros, longest] = [&s.made, &s.failed, &s.asked, &s.micros, &s.longest_micros].map(|n| n.load(Ordering::Acquire));
@@ -683,6 +707,11 @@ impl Shared {
             // (Outside the lock, so two threads may have made the same one: the first in stays.)
             lock(&self.all).entry(key).or_insert(fresh).clone()
         });
+        self.enqueue(&made, urgency);
+        made
+    }
+
+    fn enqueue(&self, made: &Arc<Made>, urgency: u8) {
         let before = {
             // (Its state is being taken away now, perhaps: that is over, or not begun, with this.)
             let _whole = lock(&made.done);
@@ -703,7 +732,6 @@ impl Shared {
                 self.work.notify_one();
             }
         }
-        made
     }
 
     /// Everything but the pipeline state.
@@ -1641,6 +1669,9 @@ pub(crate) mod tests {
         let ahead = [1, 2, 3].map(|n| pipelines.prepare(&with_mask(n), false));
         let wanted = pipelines.get(&with_mask(9), false);
         // One of those asked for ahead is wanted now: it goes behind the other, before the rest, and stands in one queue more.
+        pipelines.request_known(&ahead[2]);
+        pipelines.request_known(&ahead[2]);
+        assert_eq!(pipelines.progress().0, pipelines.stats().waiting);
         assert!(Arc::ptr_eq(&pipelines.get(&with_mask(3), false), &ahead[2]));
         pipelines.get(&with_mask(3), false);
         pipelines.prepare(&with_mask(9), false);
@@ -2080,8 +2111,12 @@ pub(crate) mod tests {
         let made = pipelines.get(&described(V_TRIANGLE, None, depth_alone()), false);
         assert!(made.stuck().is_none(), "nobody is at it");
         assert!(made.begin() && made.stuck().is_none(), "it has only just begun");
+        assert_eq!(made.wait_budget(Duration::ZERO), Duration::ZERO);
+        made.since.store(clock() - 6000, Ordering::Release);
+        assert!(made.wait_budget(STUCK) <= STUCK - Duration::from_secs(6));
         let long = STUCK.as_millis() as u64 + 1000;
         made.since.store(clock() - long, Ordering::Release);
+        assert_eq!(made.wait_budget(STUCK), Duration::ZERO);
         assert_eq!(made.stuck().as_deref(), Some("vertex 0000000000000002"));
         made.finish(Err("at last".into()));
         assert!(made.stuck().is_none() && made.failed().is_some());
