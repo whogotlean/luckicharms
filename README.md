@@ -11,9 +11,9 @@ A community Windows x64 fork of **Suspect Native 3.0.1**. This beta focuses on r
 3. Allow the initial preparation to finish. The launcher creates the Windows program locally in the adjacent `native` folder. Keep those generated files private. First visits to new scenes may still cause shader compilation pauses.
 4. Open **F1** for settings. Frame generation remains optional. If needed, use `.\luckicharms.exe get-fsr` to request the upstream AMD runtime download.
 
-### Source changes after beta.2 (unverified)
+### Console profiles in beta.3
 
-A fresh profile starts with Series X at 3840x2160. Selecting Series S at first launch requests 1920x1080. Both request 30 FPS, hardware ray tracing, full textures and the game's own scaling. These are output targets. The 4K default can be demanding. Use F1 to adjust your settings, including frame generation. Existing settings.ini files are left in place. Switching consoles later keeps saved picture choices.
+A fresh profile starts with Series X at 3840x2160. Selecting Series S at first launch requests 1920x1080. Both request 60 FPS, hardware ray tracing, full textures and the game's own scaling. These are output targets. The 4K default can be demanding. Use F1 to adjust your settings, including frame generation. Existing settings.ini files are left in place. Switching consoles later keeps saved picture choices.
 
 For a controlled comparison, Play-Console.ps1 selects Series X by default or takes -Console series-s. Its overrides apply to that launch, including disabling frame generation. See [native review](NATIVE-REVIEW.md) for limitations.
 
@@ -21,7 +21,7 @@ By default, this build uses `%LOCALAPPDATA%\luckicharms`. Existing SUSPECT_NATIV
 
 ## Console comparison runs
 
-From a new build folder, use `.\Play-Console.ps1 -Console series-x -GameDir 'X:\YourGameFolder'` or substitute `series-s`. Add `-Preview` to print the preset without launching. The comparison pins 4K for X or 1080p for S, with full texture detail, stock draw distance and population, hardware RT, a 30 FPS cap and no generated frames. The ordinary launcher remains configurable. See [review notes](NATIVE-REVIEW.md) for limits and tests.
+From a new build folder, use `.\Play-Console.ps1 -Console series-x -GameDir 'X:\YourGameFolder'` or substitute `series-s`. Add `-Preview` to print the preset without launching. The comparison pins 4K for X or 1080p for S, with full texture detail, stock draw distance and population, hardware RT, a 60 FPS cap and no generated frames. Each comparison stores its data separately in `review-profiles/series-s` or `review-profiles/series-x`. Use a fresh directory for a clean comparison. The ordinary launcher remains configurable. See [review notes](NATIVE-REVIEW.md) for limits and tests.
 
 ## Beta limitations
 

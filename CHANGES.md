@@ -1,3 +1,14 @@
+# Lucki Charms 0.1.0-beta.3
+
+Modified by [whogotlean](https://github.com/whogotlean) on 2026-12-30.
+
+- Set fresh profiles to Series X by default. Use fixed output dimensions and 60 FPS targets for both comparison profiles.
+- Separate comparison data, record applied graphics fields and report RT bindings after world entry.
+- Remove iteration caps from normal shader translation. Unbounded loops need driver validation before general use.
+- Reuse pipeline handles, reduce descriptor storage and recognize additional proven shader loops.
+- Include optional RT size caching inspired by [Tequila](https://github.com/recompdev/tequila/commit/6c821b9a6). It stays off in the default and comparison launches.
+- Keep the AMD driver safeguards. See NATIVE-REVIEW.md for outstanding limitations.
+
 # Lucki Charms 0.1.0-beta.2
 
 - Read the exact D3D12 indirect argument size for each command. Require the full record to be backed before recording GPU work or diagnostic copies.

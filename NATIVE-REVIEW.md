@@ -1,15 +1,24 @@
 # Lucki Charms native review
 
-## Source changes after beta.2
+## Beta.3 candidate under the v4 rubric
 
-Selected native debug tests have run. No new release build or gameplay captures for these changes. The earlier line references below describe the historical baseline. No new gate verdict is claimed.
+Requested track **native-enhanced**. This is a source review and test plan. No reviewer verdict or clean gameplay receipt is claimed.
 
-| Gate | Change and remaining evidence |
+| Check | Evidence and remaining work |
 | --- | --- |
-| G1a | render/start.rs and pipelines.rs now allow a pending draw to wait up to the existing 30 s driver limit, deducting running job age. The queue can still time out and failed jobs can omit draws. Cold stalls could get longer. The AMD glass and RT-off exclusions remain. Check omissions by reason and validate the affected GPUs before removing safeguards. |
-| G2 | render/rays.rs binding returns readiness and the side address together. The RT log counts early and unknown bindings after the first world-sized frame. Later builds and unbuilt retirements count allocations, so do not subtract them from binding counts. The world marker is a heuristic. Missing structures still use the empty fallback. Compare geometry in matched scenes and trace any early bindings to actual consumers. |
-| G4 | emit/counted.rs now proves additional literal-first comparisons and counts unit steps to equality directly, including wrapping. The original proof limit and safety caps for unproven loops remain. Direct mesh still has one known count at the hook. Confirm the calling convention before passing additional dimensions. |
-| G6 | Native first-run settings and F1 now select fixed output defaults without monitor or VRAM heuristics. Use separate clean profiles for S and X. Verify console, actual output, ray tracing, scaling, frame generation and cap in both startup logs. Collect kit3 and PresentMon for each with matching build hash and route. |
+| G0 | Build the public launcher from the exact tagged revision with Build-LuckiCharms.ps1. Record both the archive and extracted launcher SHA-256. The native child is generated locally. Record its hash separately. Keep all license and attribution files. |
+| G1/G2 | Disclose async pipeline preparation. A pending draw can wait up to the 30 second driver limit less running job age. Timeouts and failures can still omit work. The AMD glass exclusion in render/pipelines.rs remains on RDNA2 and the Later enum variant. The RDNA3 path retains this material. The RT-off exclusion is outside the hardware RT presets. The empty structure fallback in render/structures.rs remains a risk. Report each omission category and early or unknown RT binding after world entry. Check against actual BLAS/TLAS consumers. A later build does not clear a prior miss. |
+| G4 | The normal translator uses LOOP_LIMIT = 0 and emits no iteration guard. A nonzero diagnostic override is non-parity and excluded from the comparison. This changes the shader pack and may expose hangs in previously capped loops. Test a clean pack. See the dispatch audit below. |
+| G3/G5 | Use the native presentation path. Check GPU fence completion before presentation. Keep raw, generated and displayed counts separate. A PresentMon CSV alone cannot establish GPU wait correctness or count omitted draws. |
+| G6 | Scored entry is Play-Console.ps1 with -Console series-s or -Console series-x. Use -Preview to inspect it. Separate data and cache directories, 1920x1080 or 3840x2160 output, title scaling, hardware RT, 60 cap, desired FPS 60, sync interval 1, FG off. Confirm actual internal sizes in captures. An output setting alone does not verify them. |
+
+### Dispatch audit for title 1.0.2.1
+
+At the hooked direct mesh entry RVA 0x555e640, the title saves EDX at +0x555e64f and restores it at +0x555e77b. It sets R8D and R9D to one at +0x555e77d and +0x555e783 before the call through slot +0x408 at +0x555e799. The count,1,1 call in native render/recorder.rs matches this specific caller. This is not evidence of general direct mesh support for variable Y/Z. Recheck for other entry points or versions. Compute carries XYZ and indirect mesh and compute use 12-byte GPU argument records with ExecuteIndirect.
+
+### Receipt checklist
+
+Use a separate fresh package directory per console. Record the exact command, source revision, hashes, GPU and driver, applied settings, effective dimensions and cache state. For each console capture first use and then repeat the same route with the same package and warm cache. Record any persistent driver caches. Keep initialization and steady play distinct. Retain raw frame traces, native counters at both ends and the reviewer capture output. Investigate any omissions, incomplete RT bindings, crashes or missing counters. Do not score an incomplete capture as zero violations. No game data or saves belong in a receipt.
 
 ### Performance evidence from the previous build
 

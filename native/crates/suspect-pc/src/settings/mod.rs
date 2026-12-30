@@ -101,6 +101,7 @@ fn meant(of: &Setting, text: &str) -> Option<f64> {
     let word = text.to_ascii_lowercase();
     match of.target {
         // (Any rate, not only those of the menus.)
+        Target::Field { .. } if of.key != "frame_rate" => choice(of, text).flatten().map(|i| of.choices[i].value),
         Target::Field { .. } => text.parse::<u32>().ok().filter(|n| (1..=1000).contains(n)).map(f64::from),
         Target::DrawScale => part(text, 0.2, 1.5),
         Target::CrowdDensity | Target::TrafficDensity => part(text, 0.0, 1.5),
@@ -708,6 +709,14 @@ unsafe fn applying(s: &mut State, block: Block) -> Option<String> {
             interface(block, (w, h));
             ours.push(format!("the picture is {w}x{h}"));
         }
+        // One readback of the applied fields, including values inherited from the title.
+        // This is settings evidence only. It cannot prove that a draw produced pixels.
+        if first && std::env::var("SUSPECT_NATIVE_LOG_APPLIED").as_deref() == Ok("1") {
+            let values = s.opts.iter().filter_map(|o| {
+                block.has(o.def.target).map(|v| format!("{}={}", o.def.key, o.text(v)))
+            }).collect::<Vec<_>>();
+            tracing::info!("Native applied fields: {}", values.join(", "));
+        }
     }
     first.then(|| ours.join(", "))
 }
@@ -984,7 +993,8 @@ mod tests {
             let mut all = opts(&file::initial_text(small));
             for (key, expected) in [
                 ("resolution", resolution), ("upscaler", 0.0), ("frame_generation", 0.0),
-                ("frame_rate", 30.0), ("upscaler_sharpening", 0.0), ("frame_warp", 0.0),
+                ("frame_rate", 60.0), ("desired_fps", 60.0), ("sync_interval", 1.0),
+                ("upscaler_sharpening", 0.0), ("frame_warp", 0.0),
                 ("draw_distance", 1.0), ("crowd_density", 1.0), ("traffic_density", 1.0),
                 ("texture_detail", 0.0), ("ray_tracing", 1.0), ("ray_reconstruction", 0.0),
                 ("reflex", 0.0),
@@ -1000,10 +1010,12 @@ mod tests {
 
     #[test]
     fn lucki_comparison_values_are_accepted() {
+        assert_eq!(meant(setting("sync_interval"), "1000"), None);
+        assert_eq!(meant(setting("desired_fps"), "1000"), None);
         assert_eq!(meant(setting("resolution"), "1920x1080"), Some(size(1920, 1080)));
         assert_eq!(meant(setting("resolution"), "3840x2160"), Some(size(3840, 2160)));
         for (key, text) in [
-            ("FRAME_RATE", "30"), ("FRAME_GENERATION", "off"), ("UPSCALER", "off"),
+            ("FRAME_RATE", "60"), ("DESIRED_FPS", "60"), ("SYNC_INTERVAL", "1"), ("FRAME_GENERATION", "off"), ("UPSCALER", "off"),
             ("TEXTURE_DETAIL", "full"), ("RAY_TRACING", "hardware"), ("SHARPENING", "off"),
             ("ASPECT", "16:9"), ("SUPERSAMPLING", "off"), ("FRAME_WARP", "off"),
             ("RR", "off"), ("REFLEX", "off"),

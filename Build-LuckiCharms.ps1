@@ -30,7 +30,7 @@ Push-Location $PSScriptRoot
 try {
     $env:SUSPECT_NATIVE_NATIVE_DIR = "$work\build-native\release"
     $env:SUSPECT_NATIVE_D3D12_DIR = $sdk
-    $env:SUSPECT_NATIVE_BUILD = '0.1.0-beta.2'
+    $env:SUSPECT_NATIVE_BUILD = '0.1.0-beta.3'
     $env:CARGO_TARGET_DIR = "$work\build-launcher"
     cargo build --locked --release -p suspect-native
     if ($LASTEXITCODE) { throw 'Launcher build failed' }

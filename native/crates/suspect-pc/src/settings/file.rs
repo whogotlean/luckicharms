@@ -195,7 +195,8 @@ pub(super) fn initial_text(small: bool) -> String {
                 "resolution" => if small { "1920x1080" } else { "3840x2160" },
                 "aspect_ratio" => "16:9",
                 "supersampling" => "off",
-                "frame_rate" => "30",
+                "frame_rate" | "desired_fps" => "60",
+                "sync_interval" => "1",
                 "upscaler" | "upscaler_sharpening" | "frame_generation" | "frame_warp"
                 | "ray_reconstruction" | "reflex" => "off",
                 "draw_distance" | "crowd_density" | "traffic_density" => "100%",

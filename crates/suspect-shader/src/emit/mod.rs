@@ -144,7 +144,7 @@ USER_QUAD_MASK, USER_REFLECTION_FRAME, USER_REFLECTION_RESOLVE, USER_POSTFX_STRI
 };
 pub use shader::{LOOP_REPORT_ENTRIES, loop_report_read, loop_report_slot};
 
-/// The loop limit without an override: 2^20.
+/// Zero means no injected loop counter or early exit.
 pub const DEFAULT_LOOP_LIMIT: u32 = lower::LOOP_LIMIT;
 
 /// Reflection ray budget cull pass (`03e3e26783a5799b`), dispatched once per layer with the
@@ -229,7 +229,7 @@ pub(crate) fn ray_numbers(digest: [u8; 16]) -> Option<RayPass> {
 /// The iteration count after which a translated loop is left, per lane and
 /// per entry into the loop: [`DEFAULT_LOOP_LIMIT`].
 ///
-/// With the `diagnostics` feature, `SUSPECT_NATIVE_SHADER_LOOP_LIMIT` (decimal or
+/// Non-parity only. With the `diagnostics` feature, `SUSPECT_NATIVE_SHADER_LOOP_LIMIT` (decimal or
 /// `0x` hex, at least 1) sets it instead. A loop that hits the limit in
 /// every lane of a full-screen pass still runs for seconds (2^20 times a
 /// 4K screen is about 10^13 iterations); a much lower limit shows whether
@@ -239,7 +239,11 @@ pub fn loop_limit() -> u32 {
     static LIMIT: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
     *LIMIT.get_or_init(|| {
         if cfg!(feature = "diagnostics") {
-            parse_loop_limit(std::env::var("SUSPECT_NATIVE_SHADER_LOOP_LIMIT").ok().as_deref())
+            let n = parse_loop_limit(std::env::var("SUSPECT_NATIVE_SHADER_LOOP_LIMIT").ok().as_deref());
+            if n != 0 {
+                eprintln!("non-parity: shader diagnostics limit unproven loops to {n} iterations");
+            }
+            n
         } else {
             lower::LOOP_LIMIT
         }
@@ -695,6 +699,18 @@ fn parse_loop_limit(value: Option<&str>) -> u32 {
     match parsed {
         Some(n) if n > 0 => n,
         _ => lower::LOOP_LIMIT,
+    }
+}
+
+#[test]
+fn lucki_v4_loop_policy() {
+    assert_eq!(DEFAULT_LOOP_LIMIT, 0);
+    for text in [None, Some("0"), Some("0x0"), Some("invalid")] {
+        assert_eq!(parse_loop_limit(text), 0);
+    }
+    assert_eq!(parse_loop_limit(Some("0x80")), 128);
+    if !cfg!(feature = "diagnostics") {
+        assert_eq!(loop_limit(), 0);
     }
 }
 

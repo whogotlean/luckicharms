@@ -26,13 +26,24 @@ $settings = [ordered]@{
     SUSPECT_NATIVE_RAY_TRACING = 'hardware'
     SUSPECT_NATIVE_PC_RENDER_RAYS = '1'
     SUSPECT_NATIVE_PC_RENDER_WAIT = '1'
-    SUSPECT_NATIVE_FRAME_RATE = '30'
+    SUSPECT_NATIVE_FRAME_RATE = '60'
+    SUSPECT_NATIVE_DESIRED_FPS = '60'
+    SUSPECT_NATIVE_SYNC_INTERVAL = '1'
+    SUSPECT_NATIVE_LOG_APPLIED = '1'
+    SUSPECT_NATIVE_RT_SIZE_CACHE = '0'
+    SUSPECT_NATIVE_NO_MODS = '1'
 }
 $start = New-Object System.Diagnostics.ProcessStartInfo
 $start.UseShellExecute = $false
 $start.FileName = Join-Path $PSScriptRoot 'luckicharms.exe'
 $start.WorkingDirectory = $PSScriptRoot
-foreach ($name in 'SUSPECT_NATIVE_PC_SCALE','SUSPECT_NATIVE_UPSCALER_SCALE','SUSPECT_NATIVE_PC_RENDER_SWAP') {
+# Use independent review profiles and keep the user's normal saves and settings out.
+$profileDir = Join-Path $PSScriptRoot "review-profiles\$Console"
+$settings['SUSPECT_NATIVE_HOME'] = $profileDir
+$settings['SUSPECT_NATIVE_DATA_DIR'] = Join-Path $profileDir 'data'
+$settings['SUSPECT_NATIVE_CACHE_DIR'] = Join-Path $profileDir 'cache'
+foreach ($name in @($start.EnvironmentVariables.Keys)) {
+    if ($name -notlike 'SUSPECT_NATIVE_*' -or $name -eq 'SUSPECT_NATIVE_GAME_DIR') { continue }
     $start.EnvironmentVariables.Remove($name)
 }
 foreach ($name in $settings.Keys) { $start.EnvironmentVariables[$name] = $settings[$name] }
@@ -42,8 +53,10 @@ $game = Get-Item -LiteralPath (Join-Path $GameDir 'game_scarlett_master.exe')
 if ($game.PSIsContainer -or !(Test-Path -LiteralPath $start.FileName -PathType Leaf)) {
     throw 'Run this script beside the built luckicharms.exe with a compatible game directory.'
 }
+New-Item -ItemType Directory -Force -Path $profileDir | Out-Null
+$start.EnvironmentVariables["SUSPECT_NATIVE_GAME_DIR"] = $game.DirectoryName
 $start.Arguments = 'run "' + $game.FullName + '" --console ' + $Console
-Write-Host "Lucki Charms | $Console | $size | title upscaler | 30 fps cap | no generated frames"
+Write-Host "Lucki Charms | $Console | $size | title upscaler | 60 fps cap | no generated frames"
 $p = [System.Diagnostics.Process]::Start($start)
 try {
     $p.WaitForExit()
