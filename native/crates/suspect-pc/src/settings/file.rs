@@ -155,9 +155,15 @@ pub(super) fn when(when: When) -> String {
     }
 }
 
-/// The file as it is written when there is none: every option at its
-/// default, which leaves the title's own values.
-pub(super) fn default_text() -> String {
+/// Use the same console as F1 even when only settings.ini was removed.
+pub(super) fn default_text(path: &std::path::Path) -> String {
+    let small = crate::panels::initial_console(path).trim().eq_ignore_ascii_case("series-s");
+    initial_text(small)
+}
+
+// Set ordinary editable picks only when creating a profile. Environment values still
+// take precedence and the launcher never rewrites an existing resolution.
+pub(super) fn initial_text(small: bool) -> String {
     let mut out = String::from(
         "; The settings of this game's PC version: those of the game's own graphics that its console version has no menu
 ; for, and ours.
@@ -185,7 +191,19 @@ pub(super) fn default_text() -> String {
                 tail.push_str(&format!(" {var} wins over it."));
             }
             out.push_str(&format!("; {tail}\n"));
-            out.push_str(&format!("{} = default\n", s.key));
+            let value = match s.key {
+                "resolution" => if small { "1920x1080" } else { "3840x2160" },
+                "aspect_ratio" => "16:9",
+                "supersampling" => "off",
+                "frame_rate" => "30",
+                "upscaler" | "upscaler_sharpening" | "frame_generation" | "frame_warp"
+                | "ray_reconstruction" | "reflex" => "off",
+                "draw_distance" | "crowd_density" | "traffic_density" => "100%",
+                "texture_detail" => "full",
+                "ray_tracing" => "hardware",
+                _ => "default",
+            };
+            out.push_str(&format!("{} = {value}\n", s.key));
         }
     }
     out

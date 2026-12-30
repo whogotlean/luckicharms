@@ -183,12 +183,8 @@ fn native(game: &Path, console: Option<crate::Console>, beside: &Path, folder: &
             bail!("the game's Windows program was not made: {}", String::from_utf8_lossy(&made.stderr).trim());
         }
     }
-    // (A game that runs already has read its settings, and may write them.)
-    if !runs(&program)
-        && let Some(settings) = crate::title::settings_file(game)
-    {
-        crate::title::fit_to_monitor(&settings, console);
-    }
+    // New profiles get the console defaults in native settings. Do not write a monitor-derived
+    // resolution here, before the game has had a chance to create the profile.
     let around = |run: &mut Command| -> Result<()> {
         if let Some(home) = suspect_core::folders::home() { run.env("SUSPECT_NATIVE_HOME", home); }
         run.current_dir(folder)

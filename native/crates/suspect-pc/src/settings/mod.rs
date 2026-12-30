@@ -237,19 +237,19 @@ fn keep(path: &Path, of: &Setting, value: &str) -> std::io::Result<()> {
 
 fn keep_line(path: &Path, key: &str, value: &str, section: &str) -> std::io::Result<()> {
     let before = read(path)?;
-    let mut file = file::File::parse(&before.clone().unwrap_or_else(file::default_text));
+    let mut file = file::File::parse(&before.clone().unwrap_or_else(|| file::default_text(path)));
     file.set(key, value, section);
     write(path, before.as_deref(), &file.text())
 }
 
-/// Reads the player's settings (a file with every option at its default is written if there is none) and tells everybody of ours. Once, before the
+/// Reads the player's settings (a missing file is seeded with the selected console preset) and tells everybody of ours. Once, before the
 /// engine is changed.
 pub fn load(path: PathBuf) {
     let mut unread = None;
     let text = match read(&path) {
         Ok(Some(text)) => text,
         Ok(None) => {
-            let text = file::default_text();
+            let text = file::default_text(&path);
             if let Err(e) = write(&path, None, &text) {
                 tracing::warn!("settings: {} is not written: {e}", path.display());
             }
@@ -976,6 +976,26 @@ mod tests {
 
     fn setting(key: &str) -> &'static Setting {
         SETTINGS.iter().find(|s| s.key == key).unwrap()
+    }
+
+    #[test]
+    fn lucki_new_profiles_have_editable_console_values() {
+        for (small, resolution) in [(true, size(1920, 1080)), (false, size(3840, 2160))] {
+            let mut all = opts(&file::initial_text(small));
+            for (key, expected) in [
+                ("resolution", resolution), ("upscaler", 0.0), ("frame_generation", 0.0),
+                ("frame_rate", 30.0), ("upscaler_sharpening", 0.0), ("frame_warp", 0.0),
+                ("draw_distance", 1.0), ("crowd_density", 1.0), ("traffic_density", 1.0),
+                ("texture_detail", 0.0), ("ray_tracing", 1.0), ("ray_reconstruction", 0.0),
+                ("reflex", 0.0),
+            ] {
+                assert_eq!(opt(&mut all, key).value(), Some(expected), "{key}");
+            }
+        }
+        let mut saved = opts("resolution = 2560x1440\nupscaler = fsr\nframe_generation = 2x\n");
+        assert_eq!(opt(&mut saved, "resolution").value(), Some(size(2560, 1440)));
+        assert_eq!(opt(&mut saved, "upscaler").value(), Some(2.0));
+        assert_eq!(opt(&mut saved, "frame_generation").value(), Some(1.0));
     }
 
     #[test]

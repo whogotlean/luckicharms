@@ -1,7 +1,7 @@
 # Optional, repeatable console comparisons. Does not change the normal launcher.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory)][ValidateSet('series-s','series-x')][string]$Console,
+    [ValidateSet('series-s','series-x')][string]$Console = 'series-x',
     [string]$GameDir = $env:SUSPECT_NATIVE_GAME_DIR,
     [switch]$Preview
 )

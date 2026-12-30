@@ -4,8 +4,6 @@ use std::path::Path;
 
 use anyhow::Result;
 
-use crate::Console;
-
 /// The title beside `exe`, from its manifest (a missing one leaves id 0 and no
 /// storage quota).
 fn title_of(exe: &Path) -> suspect_hle::runtime::Title {
@@ -94,38 +92,6 @@ pub(crate) fn settings_file(exe: &Path) -> Option<std::path::PathBuf> {
     let title = manifest_title(title_dir_of(exe));
     let storage = cfg.data_subdir(&format!("{:08X}/storage", title.id)).ok()?;
     Some(storage.with_file_name("settings.ini"))
-}
-
-/// No output size chosen: the monitor's, where it is smaller than the title's 3840x2160.
-#[cfg(windows)]
-pub(crate) fn fit_to_monitor(settings: &Path, console: Option<Console>) {
-    let given = console.map(|console| matches!(console, Console::SeriesS));
-    let small = given.or_else(|| suspect_hle::settings::chosen_console(settings)).unwrap_or_else(|| matches!(console_by_card(), Console::SeriesS));
-    suspect_hle::settings::fit_resolution_to_monitor(settings, small, monitor_size());
-}
-
-#[cfg(windows)]
-fn monitor_size() -> Option<(u32, u32)> {
-    use windows_sys::Win32::Graphics::Gdi::{DEVMODEW, ENUM_CURRENT_SETTINGS, EnumDisplaySettingsW};
-    // SAFETY: plain data.
-    let mut mode: DEVMODEW = unsafe { std::mem::zeroed() };
-    mode.dmSize = size_of::<DEVMODEW>() as u16;
-    // SAFETY: the primary display (null name) into a sized structure.
-    let ok = unsafe { EnumDisplaySettingsW(std::ptr::null(), ENUM_CURRENT_SETTINGS, &mut mode) } != 0;
-    (ok && mode.dmPelsWidth > 0 && mode.dmPelsHeight > 0).then_some((mode.dmPelsWidth, mode.dmPelsHeight))
-}
-
-/// A start that names no console: a Series S on a card of 8 GB or less, else a Series X.
-#[cfg(windows)]
-fn console_by_card() -> Console {
-    let (series_s, mb) = suspect_gpu::smallcard::console_for_card();
-    match mb {
-        Some(mb) if series_s => {
-            println!("console        Series S: the card has {mb} MB, 8 GB or less (F1 > Picture > Console chooses another)");
-            Console::SeriesS
-        }
-        _ => Console::SeriesX,
-    }
 }
 
 /// The folder of the title's executable, its drive G:. A bare file name (`suspect-native run
