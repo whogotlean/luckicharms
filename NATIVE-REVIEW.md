@@ -2,7 +2,7 @@
 
 ## Source changes after beta.2
 
-Static review only. No build, tests or captures for these changes. The earlier line references below describe the historical baseline. No new gate verdict is claimed.
+Selected native debug tests have run. No new release build or gameplay captures for these changes. The earlier line references below describe the historical baseline. No new gate verdict is claimed.
 
 | Gate | Change and remaining evidence |
 | --- | --- |
@@ -16,6 +16,12 @@ Static review only. No build, tests or captures for these changes. The earlier l
 Between 16:05:21.058 and 16:08:07.705 UTC on Dec 29, the recorded counters advanced by 46,741,167 indirect calls and 98,347,247 table updates. The 78 additional omissions were classified as engine null pipelines. No additional compiler wait omissions appeared in that interval. This sample gives no evidence of an FPS gain from a longer wait.
 
 The new code resolves short indirect arguments with one first-page lookup, retains boundary checks, and packs descriptor cells into 24 bytes. It reuses known pipeline handles and reads progress from counters. Profile labels now separate FSR and DLSS lists from other auxiliary GPU lists. These include related copies. One prior slow sample spent 30.69 ms on graphics in 33.69 ms, with 1.723 ms in the combined auxiliary bucket. That bucket cannot be assigned entirely to scaling. Compare frame times above 33.33 ms, hitches, missing work and visual output before adopting changes.
+
+### Opt-in RT sizing experiment
+
+Inspired by [Tequila 6c821b9a6](https://github.com/recompdev/tequila/commit/6c821b9a6). Set SUSPECT_NATIVE_RT_SIZE_CACHE to verify for driver comparisons, 1 for reuse, or leave unset for the original path. Verification always returns the driver's answer and stops caching on a mismatch. Reuse mode skips the driver on exact hits. Each device has 1,024 slots. Contended slots and descriptions over 32 geometries use the driver. No build, update, trace, or geometry is removed.
+
+The native debug subset passed 40 tests. Six pack-dependent tests were ignored. D3D12 returned matching result, scratch and update sizes across 256 synthetic descriptions repeated in each mode. The repeated inputs intentionally create hits. They cannot predict driving hit rate. For a future comparison, check the RT size cache counters in verify mode first. Compare off against 1 on matching routes at identical settings, tracking native frame times above 33.33 ms and inspecting geometry. This does not establish G2 coverage.
 
 ## Historical baseline
 

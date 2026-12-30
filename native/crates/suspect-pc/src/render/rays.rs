@@ -29,6 +29,9 @@ use super::views::Mapped;
 use crate::d3d::err;
 use crate::title::get;
 
+#[path = "rt_sizes.rs"]
+mod rt_sizes;
+
 /// Addresses for structures; and for what is kept beside them, which programs reach by 32 bits.
 const SPAN: u64 = 2 << 30;
 const POOL: u64 = 4 << 30;
@@ -354,6 +357,7 @@ pub(crate) struct Rays {
     old: Mutex<Vec<(u64, ID3D12Resource)>>,
     /// What became of each structure, if somebody looks at them ([`super::listing::follows_rays`]): when, what, its address, and a number.
     past: Mutex<Vec<(u64, &'static str, u64, u64)>>,
+    prebuild: rt_sizes::Cache,
     pub(super) counts: Counts,
 }
 
@@ -492,6 +496,7 @@ impl Rays {
             frame: AtomicU64::new(0),
             old: Mutex::default(),
             past: Mutex::default(),
+            prebuild: rt_sizes::Cache::configured(),
             counts: Counts::default(),
         })
     }
@@ -554,10 +559,16 @@ impl Rays {
         if !self.builds {
             return [NOBODY; 3];
         }
+        let flags = of.wanted();
+        let count = if of.kind == TOP { of.count } else { geometries.len() as u32 };
+        self.prebuild.query([of.kind, flags, count], geometries, || self.driver_sizes(of.kind, flags, count, geometries))
+    }
+
+    fn driver_sizes(&self, kind: u32, flags: u32, count: u32, geometries: &[Geometry]) -> [u64; 3] {
         // (The builder looks whether an address is there, not where it is.)
         let there = |address: u64| if address != 0 { ALIGN } else { 0 };
         let all: Vec<_> = geometries.iter().map(|g| g.for_card([there(g.transform()), if g.counts().0 != 0 { ALIGN } else { 0 }, ALIGN])).collect();
-        ask(&self.device, &inputs(of.kind, of.wanted(), if of.kind == TOP { of.count } else { all.len() as u32 }, ALIGN, &all))
+        ask(&self.device, &inputs(kind, flags, count, ALIGN, &all))
     }
 
     /// The same for a description of the engine's. Where none are built those of geometry take nothing: that is the engine's own word for none, and it
@@ -843,7 +854,7 @@ impl Rays {
         format!(
             "structures: {} built ({} of the game's files, {} in place of an update), {} brought up to date, {} of instances ({} instances), {} made smaller; {} buffers unpacked, \
              {} triangles kept; {alive} there ({built} built), {} MiB in pieces of the engine's {} MiB, {} MiB in all with {} MiB of memory, triangles beside them {} of {} MiB; \
-             {} sizes asked, {} taken, {} given back, {} without memory; {} times one was named before it was built; RT bindings since first world frame: {} early, {} unknown; early allocations: {} later built, {} retired unbuilt",
+             {} sizes asked, {} taken, {} given back, {} without memory; {} times one was named before it was built; RT bindings since first world frame: {} early, {} unknown; early allocations: {} later built, {} retired unbuilt; {}",
             n(&c.built),
             n(&c.of_files),
             n(&c.anew),
@@ -867,7 +878,8 @@ impl Rays {
             n(&c.world_early),
             n(&c.world_unknown),
             n(&c.world_later_built),
-            n(&c.world_retired_unbuilt)
+            n(&c.world_retired_unbuilt),
+            self.prebuild.report()
         )
     }
 }

@@ -3,7 +3,7 @@
 use super::*;
 use crate::render::testgpu::{Gpu, committed};
 
-fn rays() -> Option<(Gpu, Rays)> {
+pub(super) fn rays() -> Option<(Gpu, Rays)> {
     let gpu = Gpu::get()?;
     let rays = Rays::new(&gpu.device, &crate::render::mapper::Mapper::new(&gpu.device).unwrap()).expect("structures for rays");
     Some((gpu, rays))
