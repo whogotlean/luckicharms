@@ -709,7 +709,7 @@ fn a_plain_table_word_reuses_the_cell_view_and_rejects_a_stale_one() {
     let first = shown(&mut d, piece + 0x100, [111, 222, 333]) as u64;
     let second = shown(&mut d, piece + 0x200, [444, 555, 666]) as u64;
     // A table put together for the draw, with no numbered or halved entries: `words` takes its plain loop.
-    d.rec.tables[1][0] = Table { run: NONE, cells: vec![Cell { record: first, known: false, ..EMPTY }], stamp: 1, ..Default::default() };
+    d.rec.tables[1][0] = Table { run: NONE, cells: vec![Cell { record: first, slot: UNRESOLVED, ..EMPTY }], stamp: 1, ..Default::default() };
     let plan = Plan { slot_entries: Vec::new(), system: None, stages: Vec::new(), dwords: 0 };
     let before = d.r.views.transient_count();
     // SAFETY: the table and plan are ours, and the recorder records on this thread.
@@ -722,7 +722,7 @@ fn a_plain_table_word_reuses_the_cell_view_and_rejects_a_stale_one() {
         RawView::None | RawView::Other => panic!("the record is a buffer view"),
     };
     d.rec.last_view = Some((first, v));
-    let cell = Cell { record: second, slot: NONE, short: 0, va: 0, known: true };
+    let cell = Cell { record: second, slot: NONE, short: 0, va: 0 };
     // SAFETY: this cell's record is valid and the recorder records on this thread.
     let slot = unsafe { d.rec.slot_of_cell(1, 0, 0, cell) };
     assert_ne!(slot, NONE);
